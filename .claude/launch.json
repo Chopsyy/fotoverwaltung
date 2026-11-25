@@ -4,7 +4,7 @@
     {
       "name": "imagesorter",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "imagesorter", "--no-browser"],
+      "runtimeArgs": ["-m", "imagesorter", "--no-window"],
       "port": 8765
     }
   ]

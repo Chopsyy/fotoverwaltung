@@ -3,13 +3,16 @@ from dataclasses import dataclass, field
 
 from . import config, db
 
-UNRELIABLE_DATE_SOURCES = ("file_mtime", "unknown")
+CLIP_MIN = 0.22
+CLIP_STRONG = 0.27
+UNRELIABLE_DATE_SOURCES =("file_mtime", "unknown")
 LIST_COLUMNS = ("p.id, p.filename, p.date_taken, p.date_precision, p.date_source, p.width, p.height, "
                 "p.place_city, p.place_country, p.is_scan, p.rejected")
 
 
 @dataclass
 class Query:
+    q: str | None = None              # single search box: text matches + image content
     text: str | None = None           # filename / description / keyword
     content: str | None = None        # CLIP content query, e.g. "Hund am Strand"
     similar_to: int | None = None
@@ -91,9 +94,11 @@ def run(q: Query) -> dict:
     order_sql = f"ORDER BY p.date_taken IS NULL, p.date_taken {direction}, p.id"
 
     scores = None
-    if q.content or q.similar_to:
+    if q.similar_to:
         from . import clip_search
-        scores = clip_search.similar_scores(q.similar_to) if q.similar_to else clip_search.text_scores(q.content)
+        scores = {pid: s for pid, s in clip_search.similar_scores(q.similar_to).items() if s >= 0.80}
+    elif q.q or q.content:
+        scores = _search_scores(conn, q.q or q.content, where, args, with_text=bool(q.q))
 
     if scores is None:
         total = conn.execute(f"SELECT COUNT(*) FROM photos p WHERE {where}", args).fetchone()[0]
@@ -103,11 +108,6 @@ def run(q: Query) -> dict:
 
     candidates = {r[0] for r in conn.execute(f"SELECT p.id FROM photos p WHERE {where}", args)}
     ranked = sorted(((s, pid) for pid, s in scores.items() if pid in candidates), reverse=True)
-    if q.similar_to:
-        ranked = [(s, pid) for s, pid in ranked if s >= 0.80]
-    elif ranked:
-        top = ranked[0][0]
-        ranked = [(s, pid) for s, pid in ranked if s >= max(0.15, top - 0.07)]
     total = len(ranked)
     page = ranked[q.offset:q.offset + q.limit]
     if not page:
@@ -121,6 +121,40 @@ def run(q: Query) -> dict:
             by_id[pid]["score"] = round(s, 3)
             photos.append(by_id[pid])
     return {"total": total, "photos": photos}
+
+
+def _search_scores(conn, term: str, where: str, args: list, with_text: bool) -> dict[int, float]:
+    """Text matches (names, places, notes, keywords, people) rank first, then image-content matches."""
+    scores: dict[int, float] = {}
+    clip: dict[int, float] = {}
+    try:
+        from . import clip_search
+        clip = clip_search.text_scores(term)
+    except Exception:
+        clip = {}
+    text_hits = []
+    if with_text:
+        like = f"%{term}%"
+        hits = conn.execute(
+            f"SELECT p.id FROM photos p WHERE {where} AND (p.filename LIKE ? OR p.description LIKE ? OR "
+            "p.back_note LIKE ? OR p.place_city LIKE ? OR p.place_country LIKE ? OR "
+            "EXISTS (SELECT 1 FROM photo_keywords pk JOIN keywords k ON k.id=pk.keyword_id "
+            "        WHERE pk.photo_id=p.id AND k.name LIKE ?) OR "
+            "EXISTS (SELECT 1 FROM faces f JOIN persons ps ON ps.id=f.person_id "
+            "        WHERE f.photo_id=p.id AND f.ignored=0 AND ps.name LIKE ?))",
+            [*args, *([like] * 7)]).fetchall()
+        text_hits = [pid for (pid,) in hits]
+    if clip:
+        # Multilingual CLIP similarities: real matches ~0.24+, unrelated images ~0.20.
+        candidates = {r[0] for r in conn.execute(f"SELECT p.id FROM photos p WHERE {where}", args)}
+        values = [s for pid, s in clip.items() if pid in candidates]
+        if values:
+            floor = CLIP_STRONG if text_hits else CLIP_MIN
+            cutoff = max(floor, max(values) - 0.05)
+            scores = {pid: s for pid, s in clip.items() if s >= cutoff}
+    for pid in text_hits:
+        scores[pid] = 1.0 + clip.get(pid, 0.0)
+    return scores
 
 
 def timeline() -> list[dict]:

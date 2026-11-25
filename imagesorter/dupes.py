@@ -76,8 +76,13 @@ def _quality_key(p) -> tuple:
 
 def list_groups(kind: str | None = None, offset: int = 0, limit: int = 50) -> dict:
     conn = db.get()
-    where = "WHERE kind=?" if kind else ""
-    params = [kind] if kind else []
+    # Only open groups: at least two photos that are still present and not sorted out.
+    where = ("WHERE group_id IN (SELECT d.group_id FROM dup_groups d JOIN photos p ON p.id=d.photo_id "
+             "WHERE p.rejected=0 AND p.missing=0 GROUP BY d.group_id HAVING COUNT(*) > 1)")
+    params: list = []
+    if kind:
+        where += " AND kind=?"
+        params.append(kind)
     total = conn.execute(f"SELECT COUNT(DISTINCT group_id) FROM dup_groups {where}", params).fetchone()[0]
     gids = [r[0] for r in conn.execute(
         f"SELECT DISTINCT group_id FROM dup_groups {where} ORDER BY group_id LIMIT ? OFFSET ?",

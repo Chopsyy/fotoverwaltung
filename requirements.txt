@@ -1,5 +1,4 @@
-# Install torch first with CUDA support:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# torch is installed separately by the installer (GPU or CPU build), see installer/install.ps1
 fastapi
 uvicorn[standard]
 pillow
@@ -8,6 +7,4 @@ numpy
 opencv-python
 sentence-transformers
 reverse_geocoder
-pytest
-httpx
 pycountry

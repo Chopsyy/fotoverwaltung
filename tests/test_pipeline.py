@@ -163,6 +163,22 @@ def test_originals_untouched(library):
             assert _sha(path) == h, path
 
 
+def test_single_search_box_finds_text(library):
+    p = _by_name("a.jpg")
+    from imagesorter import api
+    api.edit_keywords(api.KeywordsIn(ids=[p["id"]], add=["Strandurlaub"]))
+    res = search.run(search.Query(q="strand"))
+    assert [x["filename"] for x in res["photos"]] == ["a.jpg"]
+
+
+def test_unreachable_folder_keeps_photos(library, tmp_path):
+    root, _ = library
+    before = search.run(search.Query())["total"]
+    scanner.scan(FakeJob(), [str(root), str(tmp_path / "unplugged-drive")])
+    scanner.scan(FakeJob(), [str(tmp_path / "unplugged-drive")])
+    assert search.run(search.Query())["total"] == before
+
+
 def test_api_smoke(library):
     from fastapi.testclient import TestClient
     from imagesorter.api import app

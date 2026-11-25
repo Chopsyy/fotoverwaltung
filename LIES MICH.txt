@@ -1,0 +1,24 @@
+FOTOVERWALTUNG – SO GEHT'S
+==========================
+
+EINMALIG INSTALLIEREN
+1. Diese ZIP-Datei entpacken: Rechtsklick auf die ZIP-Datei -> "Alle extrahieren ..." -> "Extrahieren".
+2. Im entpackten Ordner auf "Installieren" doppelklicken.
+   Falls Windows "Der Computer wurde durch Windows geschützt" anzeigt:
+   auf "Weitere Informationen" und dann auf "Trotzdem ausführen" klicken.
+3. Warten, bis "Fertig!" erscheint (beim ersten Mal ca. 10–30 Minuten,
+   der Computer muss dabei mit dem Internet verbunden sein).
+4. Danach kann der entpackte Ordner und die ZIP-Datei gelöscht werden.
+
+STARTEN
+Doppelklick auf "Fotoverwaltung" auf dem Desktop.
+Beim ersten Start fragt die App, wo deine Fotos liegen. Danach geht alles automatisch.
+
+GUT ZU WISSEN
+- Deine Fotos werden nie verändert, verschoben oder gelöscht.
+- Neben jedem bearbeiteten Foto legt die App eine kleine Zusatzdatei (.xmp) ab.
+  Darin stehen Namen, Datum und Beschreibung – bitte nicht löschen.
+- Nach der Installation funktioniert alles ohne Internet. Keine Fotos verlassen den Computer.
+- Beim ersten Start mit vielen Fotos dauert das Vorbereiten einige Stunden.
+  Die App kann währenddessen schon benutzt werden. Wird das Fenster geschlossen,
+  macht sie beim nächsten Start einfach dort weiter.

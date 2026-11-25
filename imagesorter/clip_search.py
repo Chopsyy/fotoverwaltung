@@ -41,7 +41,9 @@ def embed_all(job) -> None:
     todo = [r["id"] for r in conn.execute(
         "SELECT id FROM photos WHERE clip_done=0 AND missing=0 AND is_corrupt=0 ORDER BY id")]
     total = len(todo)
-    job.progress(0, total, "Lade Bildinhalts-Modell …")
+    if not total:
+        return
+    job.progress(0, total, "Bildinhalte werden erkannt")
     model = _model(IMAGE_MODEL)
     for start in range(0, total, BATCH):
         ids = todo[start:start + BATCH]
@@ -54,7 +56,7 @@ def embed_all(job) -> None:
             for (pid, _), v in zip(pairs, vecs if pairs else []):
                 c.execute("INSERT OR REPLACE INTO clip_embeddings(photo_id, vec) VALUES(?,?)", (pid, v.tobytes()))
             c.executemany("UPDATE photos SET clip_done=1 WHERE id=?", [(pid,) for pid in ids])
-        job.progress(min(start + BATCH, total), total, f"Bildinhalte: {min(start + BATCH, total)}/{total}")
+        job.progress(min(start + BATCH, total), total, "Bildinhalte werden erkannt")
     _index["count"] = -1
 
 

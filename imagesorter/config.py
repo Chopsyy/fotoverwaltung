@@ -23,6 +23,15 @@ FACE_MATCH_THRESHOLD = 0.42
 BLUR_THRESHOLD = 60.0
 
 
+# Keep downloaded AI models inside the app folder and never contact the internet once they exist.
+os.environ.setdefault("HF_HOME", str(MODELS_DIR / "hf"))
+if (MODELS_DIR / "prepared").exists():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
+
 def ensure_dirs() -> None:
     for d in (DATA_DIR, THUMB_DIR, BACKUP_DIR, MODELS_DIR):
         d.mkdir(parents=True, exist_ok=True)

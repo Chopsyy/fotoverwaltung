@@ -3,22 +3,27 @@
 Local, offline photo manager for large private collections (40k+ photos, 1994 – today).
 Python + FastAPI backend, SQLite, browser UI on `http://127.0.0.1:8765` (German UI).
 
-## Setup
+## For end users
+
+Build the package with `git archive --format zip -o dist/Fotoverwaltung.zip HEAD`, copy it to the target PC,
+extract it and double-click `Installieren.bat` (see `LIES MICH.txt`). The installer
+(`installer/install.ps1`) sets up everything in `%LOCALAPPDATA%\Fotoverwaltung` without admin rights:
+portable Python from nuget.org, torch (CUDA build if an NVIDIA GPU is present, else CPU), dependencies,
+all AI models (afterwards fully offline), and a desktop shortcut.
+Running the installer again updates the app; data in `app\data` is kept.
+
+The shortcut runs `pythonw -m imagesorter`: starts the server on 127.0.0.1:8765 and opens an Edge/Chrome
+app window. Closing the window (or ~3 min without heartbeat) stops the server. On every start new photos
+are imported and pending analysis continues. Logs: `app\data\app.log`.
+
+## Development
 
 ```powershell
 G:\Python312\python.exe -m venv .venv
 .venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m imagesorter --no-window
 ```
-
-## Run
-
-```powershell
-.venv\Scripts\python.exe -m imagesorter
-```
-
-Then in *Einstellungen & Aufgaben*: add photo folders, start *Alles: Einlesen + Analyse*.
-Models (YuNet/SFace face models, CLIP) are downloaded once on first use; photos never leave the PC.
 
 ## Principles
 

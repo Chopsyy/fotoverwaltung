@@ -68,7 +68,9 @@ def detect_all(job) -> None:
     todo = [r["id"] for r in conn.execute(
         "SELECT id FROM photos WHERE faces_done=0 AND missing=0 AND is_corrupt=0 ORDER BY id")]
     total = len(todo)
-    job.progress(0, total, "Lade Gesichtserkennung …")
+    if not total:
+        return
+    job.progress(0, total, "Gesichter werden erkannt")
     engine = FaceEngine()
     for i, pid in enumerate(todo, 1):
         path = conn.execute("SELECT path FROM photos WHERE id=?", (pid,)).fetchone()["path"]
@@ -89,7 +91,7 @@ def detect_all(job) -> None:
                 Image.fromarray(f["crop"]).save(target, "JPEG", quality=88)
             c.execute("UPDATE photos SET faces_done=1 WHERE id=?", (pid,))
         if i % 25 == 0 or i == total:
-            job.progress(i, total, f"Gesichter: {i}/{total} Fotos")
+            job.progress(i, total, "Gesichter werden erkannt")
     cluster(job)
 
 
@@ -115,12 +117,13 @@ def _centroids() -> tuple[np.ndarray, np.ndarray]:
 
 
 def cluster(job=None, threshold: float = config.FACE_MATCH_THRESHOLD) -> None:
-    """Assign unassigned faces to known persons, then group the rest into new unnamed persons."""
-    face_ids, _, embs = _load("person_id IS NULL")
+    """Assign unassigned faces to known persons, then group the rest into new unnamed persons.
+    Faces the user explicitly removed from a person (confirmed=1, person_id NULL) are left alone."""
+    face_ids, _, embs = _load("person_id IS NULL AND confirmed=0")
     if len(face_ids) == 0:
         return
     if job:
-        job.progress(0, len(face_ids), "Gruppiere Gesichter …")
+        job.progress(0, len(face_ids), "Gesichter werden sortiert")
     persons, cents = _centroids()
     assign: dict[int, int] = {}
     rest = []
@@ -211,8 +214,9 @@ def assign_faces(face_ids: list[int], person_id: int | None, name: str | None = 
             person_id = row["id"] if row else c.execute(
                 "INSERT INTO persons(name, created_at) VALUES(?,?)", (name, db.now_iso())).lastrowid
         marks = ",".join("?" * len(face_ids))
-        c.execute(f"UPDATE faces SET person_id=?, confirmed=?, ignored=0 WHERE id IN ({marks})",
-                  [person_id, 1 if person_id else 0, *face_ids])
+        # confirmed=1 also for removals, so automatic clustering does not put the face back.
+        c.execute(f"UPDATE faces SET person_id=?, confirmed=1, ignored=0 WHERE id IN ({marks})",
+                  [person_id, *face_ids])
         photos = _touched_photos(c, face_ids)
         _drop_empty_persons(c)
     for p in photos:

@@ -103,13 +103,16 @@ def _store(conn, rec: dict) -> int:
     return existing["id"]
 
 
-def scan(job, roots: list[str]) -> None:
+def scan(job, roots: list[str]) -> int:
+    """Index new/changed files. Returns the number of files (re-)indexed."""
     conn = db.get()
     known = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute(
         "SELECT path, size, mtime FROM photos WHERE missing=0")}
     seen: set[str] = set()
     todo: list[Path] = []
-    job.progress(0, 0, "Suche Dateien …")
+    # A folder that is currently unreachable (e.g. unplugged drive) is skipped, not treated as empty.
+    roots = [r for r in roots if Path(r).is_dir()]
+    job.progress(0, 0, "Suche nach Fotos …")
     for root in roots:
         for p in iter_images(Path(root)):
             sp = str(p)
@@ -121,7 +124,7 @@ def scan(job, roots: list[str]) -> None:
             if known.get(sp) != (st.st_size, st.st_mtime):
                 todo.append(p)
             if len(seen) % 2000 == 0:
-                job.progress(0, 0, f"{len(seen)} Dateien gefunden …")
+                job.progress(0, 0, f"{len(seen):,} Fotos gefunden …".replace(",", "."))
 
     # Mark vanished files first so moved files can be re-attached to their old record below.
     root_prefixes = tuple(str(Path(r)) for r in roots)
@@ -130,7 +133,9 @@ def scan(job, roots: list[str]) -> None:
         c.executemany("UPDATE photos SET missing=1 WHERE path=?", [(p,) for p in gone])
 
     total = len(todo)
-    job.progress(0, total, f"{total} neu/geändert von {len(seen)} Dateien")
+    if not total and not gone:
+        return 0
+    job.progress(0, total, "Fotos werden eingelesen")
     done = 0
     workers = max(2, min(12, (os.cpu_count() or 4)))
     with ThreadPoolExecutor(workers) as pool:
@@ -146,10 +151,9 @@ def scan(job, roots: list[str]) -> None:
                     if img is not None:
                         imaging.save_thumbnail(img, pid)
             done += len(batch)
-            job.progress(done, total, f"{done}/{total} eingelesen")
+            job.progress(done, total, "Fotos werden eingelesen")
 
-    job.progress(done, total, "Orte ermitteln …")
+    job.progress(done, total, "Orte werden erkannt")
     places.resolve_missing()
     db.backup()
-    still_missing = db.get().execute("SELECT COUNT(*) FROM photos WHERE missing=1").fetchone()[0]
-    job.progress(total, total, f"Fertig: {total} eingelesen, {still_missing} fehlen")
+    return total
