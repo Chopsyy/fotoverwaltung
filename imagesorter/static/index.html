@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fotoverwaltung</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="sidebar">
+  <div class="brand">Fotoverwaltung</div>
+  <a data-view="timeline" class="active">Zeitleiste</a>
+  <a data-view="people">Personen</a>
+  <a data-view="events">Ereignisse &amp; Reisen</a>
+  <a data-view="places">Orte</a>
+  <a data-view="albums">Alben</a>
+  <a data-view="duplicates">Duplikate</a>
+  <div class="nav-section">Prüfen</div>
+  <a data-view="timeline" data-flags="missing_date">Ohne sicheres Datum</a>
+  <a data-view="timeline" data-flags="scans">Scans</a>
+  <a data-view="timeline" data-flags="blurry">Unscharf</a>
+  <a data-view="timeline" data-flags="groups">Gruppenfotos</a>
+  <a data-view="timeline" data-flags="corrupt">Beschädigt</a>
+  <a data-view="timeline" data-flags="rejected">Aussortiert</a>
+  <div class="nav-section"></div>
+  <a data-view="settings">Einstellungen &amp; Aufgaben</a>
+  <div id="jobmini"></div>
+  <div id="years"></div>
+</nav>
+
+<main>
+  <header id="searchbar">
+    <input id="q-content" placeholder="Bildinhalt suchen, z. B. „Hund am Strand“" autocomplete="off">
+    <input id="q-text" placeholder="Dateiname, Beschreibung, Schlagwort" autocomplete="off">
+    <button id="btn-filters" class="ghost">Filter ▾</button>
+    <button id="btn-order" class="ghost" title="Sortierung">Älteste zuerst</button>
+  </header>
+  <div id="filters" hidden>
+    <label>Von <input type="date" id="f-from"></label>
+    <label>Bis <input type="date" id="f-to"></label>
+    <label>Person <select id="f-person"><option value="">–</option></select></label>
+    <label>Land <select id="f-country"><option value="">–</option></select></label>
+    <label>Farbe <select id="f-color"><option value="">–</option></select></label>
+    <label>Schlagwort <select id="f-keyword"><option value="">–</option></select></label>
+    <button id="f-reset" class="ghost">Zurücksetzen</button>
+  </div>
+  <div id="chips"></div>
+  <div id="selbar" hidden>
+    <span id="selcount"></span>
+    <button data-act="date">Datum setzen</button>
+    <button data-act="shift">Zeit verschieben</button>
+    <button data-act="keyword">Schlagwort</button>
+    <button data-act="album">Zu Album</button>
+    <button data-act="scan">Als Scan markieren</button>
+    <button data-act="reject">Aussortieren</button>
+    <button data-act="unreject">Wiederherstellen</button>
+    <button data-act="clear" class="ghost">Auswahl aufheben</button>
+  </div>
+  <section id="view"></section>
+</main>
+
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

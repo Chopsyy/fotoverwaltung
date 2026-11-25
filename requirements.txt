@@ -1,0 +1,13 @@
+# Install torch first with CUDA support:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+fastapi
+uvicorn[standard]
+pillow
+pillow-heif
+numpy
+opencv-python
+sentence-transformers
+reverse_geocoder
+pytest
+httpx
+pycountry
