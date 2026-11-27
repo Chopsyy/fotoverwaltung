@@ -6,9 +6,11 @@ EINMALIG INSTALLIEREN
 2. Im entpackten Ordner auf "Installieren" doppelklicken.
    Falls Windows "Der Computer wurde durch Windows geschützt" anzeigt:
    auf "Weitere Informationen" und dann auf "Trotzdem ausführen" klicken.
-3. Warten, bis "Fertig!" erscheint (beim ersten Mal ca. 10–30 Minuten,
+3. Das Laufwerk auswählen, auf dem die App installiert werden soll (einfach Enter drücken
+   nimmt das empfohlene Laufwerk mit dem meisten freien Platz).
+4. Warten, bis "Fertig!" erscheint (beim ersten Mal ca. 10–30 Minuten,
    der Computer muss dabei mit dem Internet verbunden sein).
-4. Danach kann der entpackte Ordner und die ZIP-Datei gelöscht werden.
+5. Danach kann der entpackte Ordner und die ZIP-Datei gelöscht werden.
 
 STARTEN
 Doppelklick auf "Fotoverwaltung" auf dem Desktop.

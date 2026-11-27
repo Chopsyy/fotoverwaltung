@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Target = (Join-Path $env:LOCALAPPDATA 'Fotoverwaltung'),
+    [string]$Target,
     [switch]$CpuOnly,
     [switch]$NoShortcut,
     [string]$GpuIndex = 'https://download.pytorch.org/whl/cu128'
@@ -11,10 +11,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $PythonVersion = '3.12.10'
 $Source = Split-Path $PSScriptRoot -Parent
-$App = Join-Path $Target 'app'
-$PyDir = Join-Path $Target 'python'
-$Py = Join-Path $PyDir 'python.exe'
-$PyW = Join-Path $PyDir 'pythonw.exe'
+$DefaultLocation = Join-Path $env:LOCALAPPDATA 'Fotoverwaltung'
 
 function Step($n, $text) {
     Write-Host ''
@@ -39,15 +36,111 @@ function FreeGB($path) {
     return [math]::Round((Get-PSDrive $drive.Name).Free / 1GB, 1)
 }
 
-New-Item -ItemType Directory -Force $Target | Out-Null
-Start-Transcript -Path (Join-Path $Target 'installation.log') -Append | Out-Null
+function Get-Drives {
+    Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object {
+        $letter = $_.DeviceID.TrimEnd(':')
+        $bus = ''
+        try { $bus = (Get-Partition -DriveLetter $letter -ErrorAction Stop | Get-Disk -ErrorAction Stop).BusType } catch {}
+        $label = $_.VolumeName
+        if ("$($letter):" -eq $env:SystemDrive) { $label = 'Windows' }
+        [pscustomobject]@{
+            Letter   = $letter
+            Label    = $label
+            FreeGB   = [math]::Round($_.FreeSpace / 1GB, 1)
+            External = ("$bus" -eq 'USB')
+        }
+    } | Sort-Object External, @{ Expression = 'FreeGB'; Descending = $true }
+}
+
+function Get-LocationFor($letter) {
+    # On the Windows drive keep the app inside the user profile; elsewhere use X:\Fotoverwaltung.
+    if ("$($letter):" -eq $env:SystemDrive) { return $DefaultLocation }
+    return "$($letter):\Fotoverwaltung"
+}
+
+function Find-Installations {
+    $candidates = @($DefaultLocation) + @(Get-Drives | ForEach-Object { "$($_.Letter):\Fotoverwaltung" })
+    $candidates | Select-Object -Unique | Where-Object {
+        (Test-Path (Join-Path $_ 'python\python.exe')) -or (Test-Path (Join-Path $_ 'app\imagesorter'))
+    }
+}
+
+function Select-Location {
+    $drives = @(Get-Drives)
+    if ($drives.Count -eq 1) { return Get-LocationFor $drives[0].Letter }
+    $recommended = @($drives | Where-Object { -not $_.External })[0]
+    if (-not $recommended) { $recommended = $drives[0] }
+    Write-Host ''
+    Write-Host 'Wo soll die Fotoverwaltung installiert werden?' -ForegroundColor Cyan
+    Write-Host 'Benötigt werden etwa 5 GB (mit NVIDIA-Grafikkarte etwa 10 GB).'
+    Write-Host 'Deine Fotos bleiben, wo sie sind - hier geht es nur um das Programm.'
+    Write-Host ''
+    for ($i = 0; $i -lt $drives.Count; $i++) {
+        $d = $drives[$i]
+        $name = if ($d.Label) { " ($($d.Label))" } else { '' }
+        $hint = if ($d -eq $recommended) { '   (empfohlen)' } elseif ($d.External) { '   (externe Festplatte - nicht empfohlen)' } else { '' }
+        Write-Host ("  [{0}] Laufwerk {1}:{2} - {3} GB frei{4}" -f ($i + 1), $d.Letter, $name, $d.FreeGB, $hint)
+    }
+    $default = [array]::IndexOf($drives, $recommended) + 1
+    while ($true) {
+        Write-Host ''
+        $answer = Read-Host "Nummer eingeben und Enter drücken (nur Enter = $default)"
+        if (-not $answer) { $answer = "$default" }
+        $n = 0
+        if ([int]::TryParse($answer.Trim(), [ref]$n) -and $n -ge 1 -and $n -le $drives.Count) {
+            return Get-LocationFor $drives[$n - 1].Letter
+        }
+        Write-Host "Bitte eine Zahl von 1 bis $($drives.Count) eingeben." -ForegroundColor Yellow
+    }
+}
+
+Write-Host '==============================================' -ForegroundColor Green
+Write-Host '   Fotoverwaltung wird installiert' -ForegroundColor Green
+Write-Host '==============================================' -ForegroundColor Green
+
+$Leftovers = @()
+if (-not $Target) {
+    $found = @(Find-Installations)
+    $inUse = @($found | Where-Object { Test-Path (Join-Path $_ 'app\data\library.db') })
+    if ($inUse.Count -gt 0) {
+        # An installation that is already in use is updated in place.
+        $Target = $inUse[0]
+        Write-Host "Bestehende Installation gefunden: $Target - sie wird aktualisiert, deine Daten bleiben erhalten."
+    } else {
+        $Target = Select-Location
+        $Leftovers = @($found | Where-Object { $_ -ne $Target })
+    }
+}
+
+$App = Join-Path $Target 'app'
+$PyDir = Join-Path $Target 'python'
+$Py = Join-Path $PyDir 'python.exe'
+$PyW = Join-Path $PyDir 'pythonw.exe'
+$TmpDir = Join-Path $Target 'tmp'
 
 try {
-    Write-Host '==============================================' -ForegroundColor Green
-    Write-Host '   Fotoverwaltung wird installiert' -ForegroundColor Green
-    Write-Host '==============================================' -ForegroundColor Green
+    New-Item -ItemType Directory -Force $Target | Out-Null
+} catch {
+    Write-Host "Auf $Target kann nicht geschrieben werden. Bitte ein anderes Laufwerk wählen." -ForegroundColor Red
+    exit 1
+}
+Start-Transcript -Path (Join-Path $Target 'installation.log') -Append | Out-Null
+
+# Downloads and unpacking happen on the chosen drive, not in the Temp folder on C:.
+New-Item -ItemType Directory -Force $TmpDir | Out-Null
+$env:TEMP = $TmpDir
+$env:TMP = $TmpDir
+
+try {
+    Write-Host ''
+    Write-Host "Installationsort: $Target"
     Write-Host 'Das dauert beim ersten Mal etwa 10 bis 30 Minuten.'
     Write-Host 'Bitte lass dieses Fenster offen und den Computer mit dem Internet verbunden.'
+
+    foreach ($old in $Leftovers) {
+        Write-Host "Entferne eine unvollständige frühere Installation in $old ..."
+        Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     Step 1 'Programm kopieren'
     New-Item -ItemType Directory -Force $App | Out-Null
@@ -57,13 +150,13 @@ try {
 
     Step 2 'Python einrichten'
     if (-not (Test-Path $Py)) {
-        $zip = Join-Path $env:TEMP "python-$PythonVersion.zip"
-        $tmp = Join-Path $Target 'python-download'
+        $zip = Join-Path $TmpDir "python-$PythonVersion.zip"
+        $unpack = Join-Path $TmpDir 'python-download'
         Invoke-WebRequest "https://www.nuget.org/api/v2/package/python/$PythonVersion" -OutFile $zip -UseBasicParsing
-        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
-        Expand-Archive $zip $tmp -Force
-        Move-Item (Join-Path $tmp 'tools') $PyDir
-        Remove-Item $tmp -Recurse -Force
+        if (Test-Path $unpack) { Remove-Item $unpack -Recurse -Force }
+        Expand-Archive $zip $unpack -Force
+        Move-Item (Join-Path $unpack 'tools') $PyDir
+        Remove-Item $unpack -Recurse -Force
         Remove-Item $zip -Force
     }
     Write-Host 'Python ist bereit.'
@@ -73,15 +166,15 @@ try {
                  '--no-cache-dir', '--timeout', '60', '--retries', '10')
     $cpuIndex = 'https://download.pytorch.org/whl/cpu'
     $free = FreeGB $Target
-    Write-Host "Freier Speicherplatz: $free GB"
+    Write-Host "Freier Speicherplatz auf diesem Laufwerk: $free GB"
     if ($free -lt 4) {
-        throw "Auf dem Laufwerk sind nur noch $free GB frei. Bitte mindestens 5 GB freimachen (z. B. Papierkorb leeren) und dann noch einmal installieren."
+        throw "Auf dem Laufwerk sind nur noch $free GB frei. Bitte mindestens 5 GB freimachen (z. B. Papierkorb leeren) oder bei der Installation ein anderes Laufwerk wählen."
     }
     $hasNvidia = [bool](Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' })
     $torchOk = $false
     if ($hasNvidia -and -not $CpuOnly) {
         if ($free -lt 10) {
-            Write-Host "Für die schnelle Grafikkarten-Version ist zu wenig Platz frei - es wird die normale Version installiert."
+            Write-Host 'Für die schnelle Grafikkarten-Version ist zu wenig Platz frei - es wird die normale Version installiert.'
         } else {
             Write-Host 'NVIDIA-Grafikkarte gefunden - die Bildanalyse wird damit schneller.'
             TryRun $Py ($pipArgs + @('torch', '--index-url', $GpuIndex))
@@ -129,9 +222,11 @@ catch {
     Write-Host 'Leider ist bei der Installation ein Fehler aufgetreten:' -ForegroundColor Red
     Write-Host $_ -ForegroundColor Red
     Write-Host ''
-    Write-Host 'Prüfe bitte die Internetverbindung und starte "Installieren" noch einmal.'
+    Write-Host 'Prüfe bitte die Internetverbindung und starte die Installation noch einmal.'
     Write-Host "Falls es wieder nicht klappt: Die Datei $Target\installation.log hilft bei der Fehlersuche."
+    Remove-Item $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
     Stop-Transcript | Out-Null
     exit 1
 }
+Remove-Item $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
 Stop-Transcript | Out-Null

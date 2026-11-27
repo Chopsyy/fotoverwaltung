@@ -7,7 +7,8 @@ Python + FastAPI backend, SQLite, browser UI on `http://127.0.0.1:8765` (German 
 
 Build the package with `git archive --format zip -o dist/Fotoverwaltung.zip HEAD`, copy it to the target PC,
 extract it and double-click `Installieren.bat` (see `LIES MICH.txt`). The installer
-(`installer/install.ps1`) sets up everything in `%LOCALAPPDATA%\Fotoverwaltung` without admin rights:
+(`installer/install.ps1`) asks for a drive (`%LOCALAPPDATA%\Fotoverwaltung` on the Windows drive, `X:\Fotoverwaltung`
+elsewhere; an existing installation in use is updated in place) and sets up everything there without admin rights:
 portable Python from nuget.org, torch (CUDA build if an NVIDIA GPU is present, else CPU), dependencies,
 all AI models (afterwards fully offline), and a desktop shortcut.
 Running the installer again updates the app; data in `app\data` is kept.
