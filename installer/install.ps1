@@ -1,7 +1,8 @@
 ﻿param(
     [string]$Target = (Join-Path $env:LOCALAPPDATA 'Fotoverwaltung'),
     [switch]$CpuOnly,
-    [switch]$NoShortcut
+    [switch]$NoShortcut,
+    [string]$GpuIndex = 'https://download.pytorch.org/whl/cu128'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,10 +22,21 @@ function Step($n, $text) {
 }
 
 function Run($exe, [string[]]$arguments) {
+    TryRun $exe $arguments
+    if (-not $script:LastRunOk) { throw "Befehl fehlgeschlagen: $exe $($arguments -join ' ')" }
+}
+
+function TryRun($exe, [string[]]$arguments) {
+    # Output goes straight to the window; the result is reported via $script:LastRunOk.
     # Warnings on stderr must not abort the installation; only the exit code counts.
     $ErrorActionPreference = 'Continue'
     & $exe @arguments
-    if ($LASTEXITCODE -ne 0) { throw "Befehl fehlgeschlagen: $exe $($arguments -join ' ')" }
+    $script:LastRunOk = ($LASTEXITCODE -eq 0)
+}
+
+function FreeGB($path) {
+    $drive = (Get-Item $path).PSDrive
+    return [math]::Round((Get-PSDrive $drive.Name).Free / 1GB, 1)
 }
 
 New-Item -ItemType Directory -Force $Target | Out-Null
@@ -57,15 +69,33 @@ try {
     Write-Host 'Python ist bereit.'
 
     Step 3 'Zusatzprogramme herunterladen und installieren (das dauert am längsten)'
-    $pipArgs = @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location')
-    $hasNvidia = [bool](Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' })
-    if ($hasNvidia -and -not $CpuOnly) {
-        Write-Host 'NVIDIA-Grafikkarte gefunden - die Bildanalyse wird damit schneller.'
-        $torchIndex = 'https://download.pytorch.org/whl/cu128'
-    } else {
-        $torchIndex = 'https://download.pytorch.org/whl/cpu'
+    $pipArgs = @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location',
+                 '--no-cache-dir', '--timeout', '60', '--retries', '10')
+    $cpuIndex = 'https://download.pytorch.org/whl/cpu'
+    $free = FreeGB $Target
+    Write-Host "Freier Speicherplatz: $free GB"
+    if ($free -lt 4) {
+        throw "Auf dem Laufwerk sind nur noch $free GB frei. Bitte mindestens 5 GB freimachen (z. B. Papierkorb leeren) und dann noch einmal installieren."
     }
-    Run $Py ($pipArgs + @('torch', '--index-url', $torchIndex))
+    $hasNvidia = [bool](Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' })
+    $torchOk = $false
+    if ($hasNvidia -and -not $CpuOnly) {
+        if ($free -lt 10) {
+            Write-Host "Für die schnelle Grafikkarten-Version ist zu wenig Platz frei - es wird die normale Version installiert."
+        } else {
+            Write-Host 'NVIDIA-Grafikkarte gefunden - die Bildanalyse wird damit schneller.'
+            TryRun $Py ($pipArgs + @('torch', '--index-url', $GpuIndex))
+            $torchOk = $script:LastRunOk
+            if (-not $torchOk) {
+                Write-Host ''
+                Write-Host 'Die Grafikkarten-Version hat nicht geklappt. Kein Problem - es wird die normale Version installiert.' -ForegroundColor Yellow
+                Write-Host 'Die App funktioniert damit genauso, die erste Bildanalyse dauert nur etwas länger.' -ForegroundColor Yellow
+            }
+        }
+    }
+    if (-not $torchOk) {
+        Run $Py ($pipArgs + @('torch', '--index-url', $cpuIndex))
+    }
     Run $Py ($pipArgs + @('-r', (Join-Path $App 'requirements.txt')))
 
     Step 4 'Gesichtserkennung und Bildsuche vorbereiten'
