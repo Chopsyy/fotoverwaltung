@@ -26,6 +26,7 @@ try {
     if ($Target) { $arguments += @('-Target', $Target) }
     if ($CpuOnly) { $arguments += '-CpuOnly' }
     if ($NoShortcut) { $arguments += '-NoShortcut' }
+    $ErrorActionPreference = 'Continue'
     & powershell @arguments
     $code = $LASTEXITCODE
 }

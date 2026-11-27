@@ -21,6 +21,8 @@ function Step($n, $text) {
 }
 
 function Run($exe, [string[]]$arguments) {
+    # Warnings on stderr must not abort the installation; only the exit code counts.
+    $ErrorActionPreference = 'Continue'
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw "Befehl fehlgeschlagen: $exe $($arguments -join ' ')" }
 }
