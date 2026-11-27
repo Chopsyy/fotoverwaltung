@@ -596,6 +596,9 @@ async function renderSettings() {
       <p class="muted">Die App sichert automatisch alles, was du eingetragen hast (Namen, Daten, Alben, Beschreibungen). Letzte Sicherung: <b>${backup}</b>.</p>
       <p class="muted small">Tipp: Sichere deinen Fotoordner zusätzlich regelmäßig auf eine externe Festplatte.</p>
       <button id="backup" class="ghost">Jetzt sichern</button></div>
+    <div class="panel"><h2>Version</h2>
+      <p class="muted">Du nutzt Version <b>${esc(s.version)}</b>. Die App schaut bei jedem Start automatisch nach Updates.</p>
+      <button id="u-check" class="ghost">Jetzt nach Updates suchen</button></div>
     <div class="panel"><h2>Übersicht</h2><div class="stats">
       <div class="stat"><b>${num(stats.photos)}</b>Fotos</div>
       <div class="stat"><b>${num(stats.persons)}</b>Personen mit Namen</div>
@@ -618,6 +621,14 @@ async function renderSettings() {
   $("#addroot").onclick = pickFolder(renderSettings);
   $("#refresh").onclick = async () => { await post("/api/refresh"); toast("Suche nach neuen Fotos gestartet"); pollJobs(); };
   $("#backup").onclick = async () => { await post("/api/backup"); toast("Gesichert"); renderSettings(); };
+  $("#u-check").onclick = async () => {
+    updateDismissed = false;
+    const u = await post("/api/update/check");
+    const msg = { none: "Du hast schon die neueste Version.", offline: "Keine Verbindung zum Internet – bitte später nochmal versuchen.",
+      dev: "Entwicklerversion – Updates sind hier ausgeschaltet.", available: "Eine neue Version ist da!" }[u.status];
+    if (msg) toast(msg);
+    pollUpdate();
+  };
   $$("[data-rm]").forEach((a) => a.onclick = () => dialog(`<h2>Ordner entfernen?</h2>
     <p>Die Fotos aus <b>${esc(a.dataset.rm)}</b> werden in der App nicht mehr angezeigt. Die Dateien selbst bleiben auf dem Computer erhalten.</p>`, async () => {
     await post("/api/settings/roots/remove", { path: a.dataset.rm }); toast("Ordner entfernt"); renderSettings(); refreshCounts();
@@ -757,8 +768,59 @@ function bindUi() {
   fetch("/api/ping").catch(() => {});
 }
 
+// ---------------- updates ----------------
+
+let updateDismissed = false, updateTimer = null;
+async function pollUpdate() {
+  clearTimeout(updateTimer);
+  let u;
+  try { u = await api("/api/update"); } catch { return; }
+  const box = $("#update");
+  box.className = "";
+  if (u.status === "available" && !updateDismissed) {
+    box.hidden = false;
+    box.innerHTML = `<div><b>Eine neue Version der Fotoverwaltung ist da (${esc(u.latest)}).</b>
+      ${u.notes ? `<div class="muted small notes">${esc(u.notes)}</div>` : ""}</div>
+      <div class="btnrow"><button id="u-go">Jetzt aktualisieren</button><button id="u-later" class="ghost">Später</button></div>`;
+    $("#u-go").onclick = async () => { await post("/api/update/install"); pollUpdate(); };
+    $("#u-later").onclick = () => { updateDismissed = true; box.hidden = true; };
+  } else if (["downloading", "installing"].includes(u.status)) {
+    box.hidden = false;
+    box.innerHTML = `<div><b>${esc(u.message)} …</b> <span class="muted">Bitte das Fenster nicht schließen.</span></div>
+      <div class="bar"><i style="width:${u.status === "downloading" ? u.progress : 100}%"></i></div>`;
+    updateTimer = setTimeout(pollUpdate, 1000);
+  } else if (u.status === "ready") {
+    restartAfterUpdate();
+  } else if (u.status === "error") {
+    box.hidden = false; box.className = "error";
+    box.innerHTML = `<div>${esc(u.message)}</div><div class="btnrow"><button class="ghost" id="u-close">OK</button></div>`;
+    $("#u-close").onclick = () => (box.hidden = true);
+  } else {
+    box.hidden = true;
+    if (u.status === "checking") updateTimer = setTimeout(pollUpdate, 2000);
+  }
+  return u;
+}
+
+async function restartAfterUpdate() {
+  $("#modal").hidden = false;
+  $("#modal").innerHTML = `<div class="welcome"><img src="icon.png" alt="" class="welcome-icon">
+    <h1>Fast geschafft!</h1><p>Die Fotoverwaltung startet mit der neuen Version neu. Das dauert nur einen Moment …</p></div>`;
+  await fetch("/api/update/restart", { method: "POST" }).catch(() => {});
+  let wentDown = false;
+  for (let i = 0; i < 180; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const r = await fetch("/api/ping", { cache: "no-store" });
+      if (r.ok && wentDown) return location.reload();
+    } catch { wentDown = true; }
+  }
+  location.reload();
+}
+
 function start() {
   refreshCounts(); loadFilterOptions(); loadYears(); pollJobs();
+  setTimeout(pollUpdate, 4000);
   go("all");
 }
 

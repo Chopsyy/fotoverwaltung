@@ -11,13 +11,15 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
-from . import clip_search, config, dates, db, dupes, faces, imaging, places, scanner, search, xmp
+from . import clip_search, config, dates, db, dupes, faces, imaging, places, scanner, search, updater, xmp
+from .version import VERSION
 from .jobs import get_runner
 
 STATIC = Path(__file__).parent / "static"
 BROWSER_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 last_ping: float | None = None
+restart_requested = False
 
 
 @asynccontextmanager
@@ -26,6 +28,7 @@ async def lifespan(_app):
     get_runner()
     if _roots():
         start_auto()
+    updater.check_in_background()
     yield
 
 
@@ -78,7 +81,34 @@ def ping():
 @app.get("/api/settings")
 def get_settings():
     return {"roots": [{"path": r, "available": Path(r).is_dir()} for r in _roots()],
-            "write_xmp": config.WRITE_XMP, "data_dir": str(config.DATA_DIR)}
+            "write_xmp": config.WRITE_XMP, "data_dir": str(config.DATA_DIR), "version": VERSION}
+
+
+@app.get("/api/update")
+def update_state():
+    return updater.state
+
+
+@app.post("/api/update/check")
+def update_check():
+    return updater.check()
+
+
+@app.post("/api/update/install")
+def update_install():
+    if not updater.install_in_background():
+        raise HTTPException(409, "Gerade ist kein Update verfügbar.")
+    return updater.state
+
+
+@app.post("/api/update/restart")
+def update_restart():
+    """Ask the launcher to restart the app with the new version (the window stays open and reconnects)."""
+    global restart_requested
+    if updater.state["status"] != "ready":
+        raise HTTPException(409, "Es wurde noch kein Update installiert.")
+    restart_requested = True
+    return {"ok": True}
 
 
 @app.post("/api/settings/roots")

@@ -73,6 +73,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--no-window", action="store_true", help="only run the server (development)")
     parser.add_argument("--prepare", action="store_true", help="download models and exit")
+    parser.add_argument("--attach", action="store_true", help="restart after update: reuse the open window")
     args = parser.parse_args()
 
     if args.prepare:
@@ -80,7 +81,13 @@ def main() -> None:
         return
 
     url = f"http://127.0.0.1:{args.port}"
-    if _already_running(args.port):
+    if args.attach:
+        # The previous instance may still be releasing the port.
+        for _ in range(50):
+            if not _already_running(args.port):
+                break
+            time.sleep(0.2)
+    elif _already_running(args.port):
         _open_window(url)
         return
     if sys.stdout is None or sys.executable.lower().endswith("pythonw.exe"):
@@ -101,10 +108,12 @@ def main() -> None:
         thread.join()
         return
 
-    window = _open_window(url)
+    window = None if args.attach else _open_window(url)
     opened = time.monotonic()
     while True:
         time.sleep(2)
+        if api.restart_requested:
+            break
         # Edge/Chrome in app mode keep this process alive until the window is closed. If it returned
         # immediately (handed over to another process), rely on the window's heartbeat instead.
         if window is not None and window.poll() is not None:
@@ -118,6 +127,12 @@ def main() -> None:
             break
     server.should_exit = True
     thread.join(timeout=10)
+    if api.restart_requested:
+        # Start the updated program; the open window reconnects to it by itself.
+        import subprocess
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen([sys.executable, "-m", "imagesorter", "--attach", "--port", str(args.port)],
+                         cwd=str(config.ROOT), creationflags=flags, close_fds=True)
     os._exit(0)
 
 
